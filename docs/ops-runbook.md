@@ -87,8 +87,8 @@ Expiry: saves posted more than **90 days** ago (`SAVED_EXPIRY_DAYS = 90` in `cor
 
 ## Known limitations
 
-- **Wuzzuf search is blocked from datacenter egress.** Plain requests to wuzzuf.net search return HTTP 403 (Cloudflare) from GitHub Actions, so the `wuzzuf` source fails every run and fires its failure alert. That alert is the honest signal; the `wuzzuf-sitemap` source is the daily safety net that keeps Wuzzuf jobs flowing (slug titles only, ~24h lag, new jobs by URL-set diff). Wuzzuf has no usable RSS/API feed.
-- **Tanqeeb pacing.** Tanqeeb requests are paced like LinkedIn's (1.5 s between keywords, sequential requests, capped volume: 3 pages per keyword, at most 10 description fetches per run). If Tanqeeb ever blocks the runner, that run's source-failure alert fires and the other sources keep fetching in the same run — the scanner degrades instead of going silent. Tanqeeb has no usable RSS/API feed either (its `/feed` is a disabled stub).
+- **Wuzzuf search and Tanqeeb are blocked from datacenter egress.** Plain requests to wuzzuf.net search and to Tanqeeb return HTTP 403 from GitHub Actions, so the `wuzzuf` and `tanqeeb` sources fail every run. Because the block is known and persistent, their Telegram failure alerts are silenced (`SILENCED_FAILURE_ALERT_SOURCES` in `main.py`) — the failures are still logged every run and the sources stay registered, so they resume on their own if the block ever lifts. The `wuzzuf-sitemap` source is the daily safety net that keeps Wuzzuf jobs flowing (slug titles only, ~24h lag, new jobs by URL-set diff). Neither Wuzzuf nor Tanqeeb has a usable RSS/API feed.
+- **Tanqeeb pacing.** Tanqeeb requests are paced like LinkedIn's (1.5 s between keywords, sequential requests, capped volume: 3 pages per keyword, at most 10 description fetches per run). Its failure alert is silenced for the known 403 block above; the other sources keep fetching in the same run either way. Tanqeeb has no usable RSS/API feed either (its `/feed` is a disabled stub).
 - **Candidate sources unproven.** Forasna, Wzayef, Wazaayf, 5Tawzeef and Wastetak are not proven to return real, hour-fresh jobs for the scanner's keywords (5Tawzeef shows day granularity only). None ships until a live keyword search is verified.
 - **Login-walled sources.** Facebook job pages and Google Alerts need a login; neither is scraped.
 
@@ -96,7 +96,7 @@ Expiry: saves posted more than **90 days** ago (`SAVED_EXPIRY_DAYS = 90` in `cor
 
 1. **Is the workflow running at all?** Actions tab → Job Scanner → run history. No recent runs → the schedule may be disabled; see [Checking the schedule](#checking-the-schedule).
 2. **Did the latest run fail?** Open its log. Exit `2` = bad `config.json` or missing Telegram credentials. Exit `1` = all sources failed (or no sources configured). Exit `0` with `sources_ok=4/4` means the run itself was healthy — keep going down the tree.
-3. **Did a source fail?** Look for `[FETCH ERROR] <source> keyword …` lines and the per-source summary (`[linkedin] fetched N jobs across K keywords, E keyword errors`, `[wuzzuf] fetched N jobs …`). A source that failed on every keyword — or returned zero jobs for every keyword — triggers an immediate Telegram alert ("source … failed on every keyword this run" / "returned no jobs for any keyword") and does not count toward `sources_ok`: zero jobs is treated as a broken source, not a quiet day. If that alert also never arrived, Telegram itself may be down; the log and exit code carry the failure. See [Per-source failure modes](#per-source-failure-modes).
+3. **Did a source fail?** Look for `[FETCH ERROR] <source> keyword …` lines and the per-source summary (`[linkedin] fetched N jobs across K keywords, E keyword errors`, `[wuzzuf] fetched N jobs …`). A source that failed on every keyword — or returned zero jobs for every keyword — triggers an immediate Telegram alert ("source … failed on every keyword this run" / "returned no jobs for any keyword") and does not count toward `sources_ok`: zero jobs is treated as a broken source, not a quiet day. The two known-blocked sources (`wuzzuf`, `tanqeeb`) are the exception: their failures are logged but raise no alert. If an expected alert never arrived, Telegram itself may be down; the log and exit code carry the failure. See [Per-source failure modes](#per-source-failure-modes).
 4. **Did the sources return jobs but the matcher reject them?** Fetched jobs that match nothing are not sent and not recorded — that is normal, not an error. Reproduce locally: `python main.py --dry-run` prints what would be sent. Check the rejected list in `profiles.json` against the titles you expected to see; a rejected phrase vetoes even when a required phrase also matches.
 5. **Did Telegram sends fail?** Look for `[SEND ERROR]` lines. A failed send never marks the job seen, so it retries next run. If the log shows sends succeeded but nothing arrived, check the bot is still a member of the target chat and that the `CHAT_ID` secret matches that chat (a wrong chat id sends alerts into the void with no error).
 6. **Is the bot paused?** Send `/status` in the alerts chat. If paused, matches are held as pending rows and flush on the next run after `/resume`. Pending rows are visible in the startup log line (`pending_rows=N`) and in the `pending` table.
@@ -114,16 +114,17 @@ Other LinkedIn failures: a changed page layout (selectors `div.base-search-card`
 
 ### Wuzzuf — 403 from datacenter egress
 
-Wuzzuf serves real jobs and the card structure is verified from real HTML, but plain unauthenticated requests from datacenter egress (including GitHub Actions) return HTTP 403 (Cloudflare), so the `wuzzuf` search source currently fails every run: `[wuzzuf] fetched 0 jobs` alongside `[FETCH ERROR] wuzzuf …` 403s, plus the source-failure alert. The fetcher never parses an error page as results (any non-200 raises `FetchError`), so a block looks like zero jobs + errors, never fake jobs. The `wuzzuf-sitemap` source covers Wuzzuf meanwhile (daily inventory, slug titles, ~24h lag — see [Known limitations](#known-limitations)). Wuzzuf pagination is not supported by plain scraping (page 1 only — further results load via JS infinite scroll), so `max_pages` has no effect there.
+Wuzzuf serves real jobs and the card structure is verified from real HTML, but plain unauthenticated requests from datacenter egress (including GitHub Actions) return HTTP 403 (Cloudflare), so the `wuzzuf` search source currently fails every run: `[wuzzuf] fetched 0 jobs` alongside `[FETCH ERROR] wuzzuf …` 403s. Its failure alert is silenced (known block); the log lines are the signal. The fetcher never parses an error page as results (any non-200 raises `FetchError`), so a block looks like zero jobs + errors, never fake jobs. The `wuzzuf-sitemap` source covers Wuzzuf meanwhile (daily inventory, slug titles, ~24h lag — see [Known limitations](#known-limitations)). Wuzzuf pagination is not supported by plain scraping (page 1 only — further results load via JS infinite scroll), so `max_pages` has no effect there.
 
 ### Tanqeeb — intermittent stalls
 
 Tanqeeb (`egypt.tanqeeb.com`) returns HTTP 200 with 20 cards/page and
-`most_recent` ordering. Occasional multi-minute stalls have been seen
-(every request read-timing-out, then clearing minutes later — not a
-block, no 403/429); a stall fails that run's Tanqeeb fetch, and the
-fetcher treats that as a failed source (immediate alert), never as "no
-jobs". No manual action unless stalls persist across many runs. Tanqeeb
+`most_recent` ordering from a residential connection, but HTTP 403 from
+GitHub Actions egress, so the `tanqeeb` source fails every scheduled
+run; its failure alert is silenced (known block) and the log lines are
+the signal. Occasional multi-minute stalls have also been seen; a stall
+fails that run's Tanqeeb fetch and is treated as a failed source, never
+as "no jobs". No manual action unless the failure mode changes. Tanqeeb
 is an aggregator: its cards mix Wuzzuf / Naukrigulf / Bayt / LinkedIn
 listings, so cross-source dedup (normalised title + company) matters
 here more than anywhere. Requests are paced (1.5 s between keywords,

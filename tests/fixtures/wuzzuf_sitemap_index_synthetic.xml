@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- PROVENANCE: small hand-built index in the shape of the real
+     https://wuzzuf.net/sitemap.xml (HTTP 200, 38 children, no lastmod
+     on any index entry).
+     This fixture keeps 5 representative children: the job file (the only
+     one the fetcher may follow), a talent file (267.5 MB trap — never
+     fetched), the nested careers index (not allowed per spec — never
+     followed), the saudi job file, and a company file. -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+            <sitemap>
+            <loc>https://wuzzuf.net/sitemap-learning-1.xml</loc>
+                    </sitemap>
+            <sitemap>
+            <loc>https://wuzzuf.net/sitemap-job-1.xml</loc>
+                    </sitemap>
+            <sitemap>
+            <loc>https://wuzzuf.net/sitemap-saudi-job-1.xml</loc>
+                    </sitemap>
+            <sitemap>
+            <loc>https://wuzzuf.net/sitemap-company-1.xml</loc>
+                    </sitemap>
+            <sitemap>
+            <loc>https://wuzzuf.net/sitemap-talent-1.xml</loc>
+                    </sitemap>
+            <sitemap>
+            <loc>https://wuzzuf.net/careers/sitemap_index.xml</loc>
+                    </sitemap>
+</sitemapindex>

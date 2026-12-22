@@ -31,8 +31,11 @@ Design notes:
   actually sent — held is not lost.
 - Heartbeat: a source-fetch failure or a send failure triggers an
   immediate Telegram alert, and the run exits non-zero when ALL
-  sources fail. There is no scheduled periodic status message of any
-  kind. NOTE: if Telegram itself is down, that alert cannot be
+  sources fail. The two known-blocked sources (Wuzzuf search and
+  Tanqeeb, HTTP 403 from GitHub Actions egress every run) are the
+  exception: their failures are logged but raise no alert — see
+  SILENCED_FAILURE_ALERT_SOURCES. There is no scheduled periodic
+  status message of any kind. NOTE: if Telegram itself is down, that alert cannot be
   delivered either — in that case the log lines and the run's exit
   code carry the failure (and the job stays un-seen, so it retries
   next run).
@@ -73,7 +76,8 @@ Design notes:
   baseline used to be the result of a LinkedIn 429 storm or a site
   redesign that yields zero cards — indistinguishable from "no jobs
   today". A source is healthy only if it returned at least one job;
-  a zero-job source triggers the failure alert and does not advance
+  a zero-job source triggers the failure alert (except the two
+  known-blocked, silenced sources above) and does not advance
   its backfill baseline.
 - Job ref: every notification carries a short ref ("Ref: abc12345" =
   first 8 chars of the job's SHA dedup id) so the user can reply to
@@ -151,6 +155,17 @@ SEND_RATE_LIMIT_DELAY = 1.5  # seconds between sends, Telegram rate-limit awaren
 # snapshot alone just seeds safely instead of bursting alerts.
 SITEMAP_SOURCE_NAME = "wuzzuf-sitemap"
 SITEMAP_SNAPSHOT_PATH = BASE_DIR / "wuzzuf_sitemap_snapshot.json"
+
+# Sources whose fetch failures do NOT raise a Telegram failure
+# alert. Wuzzuf search and Tanqeeb return HTTP 403 from GitHub
+# Actions egress on every run — a known, persistent block, so the
+# alert would fire every run as pure noise. Their failures are
+# still logged exactly as before and they still count as failed
+# sources (excluded from sources_ok, baseline not advanced); only
+# the Telegram alert is silenced. The sources stay registered and
+# keep fetching, so if the block ever lifts they work again with
+# no change. Every other source's failure alert is unaffected.
+SILENCED_FAILURE_ALERT_SOURCES = frozenset({"wuzzuf", "tanqeeb"})
 
 # Inter-keyword pacing: pages are paced (PAGE_DELAY)
 # but keywords were not — ~25 keywords fired back-to-back first
@@ -634,7 +649,8 @@ def main(argv=None):
                   f"{src_errors} keyword errors ({src_429s} HTTP 429)")
         # Zero jobs across all keywords counts as a FAILED source
         #: a 429 storm or a redesign that yields zero
-        # cards is not "no jobs today" — it gets the failure alert,
+        # cards is not "no jobs today" — it gets the failure alert
+        # (unless it is a known-blocked, silenced source),
         # is excluded from sources_ok, and does not advance its
         # backfill baseline.
         if src_jobs > 0:
@@ -650,11 +666,15 @@ def main(argv=None):
                 reason = ("returned no jobs for any keyword (0 keyword errors — "
                           "the source answered but listed nothing; check whether "
                           "it changed or is blocking)")
-            _send_alert(
-                f"⚠️ Job scanner: source {src_name} {reason} this run. "
-                "Jobs from this source may be missed.",
-                dry_run,
-            )
+            # Known-blocked sources (SILENCED_FAILURE_ALERT_SOURCES)
+            # fail every run by design of the block; their failure
+            # is logged above but raises no Telegram alert.
+            if src_name not in SILENCED_FAILURE_ALERT_SOURCES:
+                _send_alert(
+                    f"⚠️ Job scanner: source {src_name} {reason} this run. "
+                    "Jobs from this source may be missed.",
+                    dry_run,
+                )
 
     # Description enrichment — ranking only, same
     # run, bounded: Tanqeeb detail pages only, 5s per job, max 10

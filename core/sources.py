@@ -9,13 +9,17 @@ posted_date (str ISO date or None).
   repeats (429) — the fetcher paces pages and keeps partial results.
 - wuzzuf: search cards verified from real HTML. Plain requests from
   datacenter egress (including GitHub Actions) return HTTP 403, so
-  this source currently fails each run and fires the failure alert;
-  wuzzuf-sitemap below is the safety net. See core/wuzzuf.py.
+  this source currently fails each run. Its failure alert is
+  silenced (known block — see SILENCED_FAILURE_ALERT_SOURCES in
+  main.py); wuzzuf-sitemap below is the safety net. See
+  core/wuzzuf.py.
 - tanqeeb (egypt.tanqeeb.com): HTTP 200, 20 cards/page, most_recent
   ordering; cards carry data-* fields. Aggregator: its cards mix
   Wuzzuf/Naukrigulf/Bayt/LinkedIn — cross-source dedup must match on
-  normalised title + company, never link alone. Occasional stalls
-  fail the source for that run, never read as "no jobs".
+  normalised title + company, never link alone. It also returns
+  HTTP 403 from GitHub Actions egress, so its failure alert is
+  silenced like Wuzzuf search's (known block); failures are still
+  logged and never read as "no jobs".
 - radarak (radarak.online/data/jobs.json): public static JSON,
   ~2.6 MB, regenerated daily; filtered client-side (Egypt + title
   substring). Thin IT-support coverage but real, with links to the
@@ -48,7 +52,7 @@ SOURCES = [
     # adapter cache; titles from slugs only (no company/location/
     # date), ~24h lag, new jobs found ONLY by URL-set diff vs the
     # snapshot — it can never serve the 1-hour window. The search
-    # source stays registered above as-is (its 403 alert is the
-    # honest signal).
+    # source stays registered above as-is; its known 403 failure
+    # is logged each run but raises no Telegram alert.
     ("wuzzuf-sitemap", wuzzuf_sitemap.fetch_jobs),
 ]

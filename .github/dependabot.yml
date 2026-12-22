@@ -1,0 +1,12 @@
+# Dependabot: keep CI actions (SHA pins in the workflow) and Python
+# dependencies up to date with weekly PRs.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"

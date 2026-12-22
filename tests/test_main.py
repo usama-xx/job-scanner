@@ -454,6 +454,42 @@ def test_empty_source_counts_as_failure(monkeypatch, env):
     assert main_mod.main([]) == 1
 
 
+@pytest.mark.parametrize("silenced", ["wuzzuf", "tanqeeb"])
+def test_known_blocked_source_failure_sends_no_alert(monkeypatch, env, silenced):
+    # Wuzzuf search and Tanqeeb return HTTP 403 from GitHub Actions
+    # on every run; their failure alerts are known noise and stay
+    # silenced. The source still counts as failed (not sources_ok)
+    # and the other source keeps the run at exit 0.
+    def bad_fetch(keyword):
+        raise RuntimeError("403 blocked")
+
+    def ok_fetch(keyword):
+        return [_job()]
+
+    monkeypatch.setattr(
+        main_mod, "SOURCES", [(silenced, bad_fetch), ("ok", ok_fetch)]
+    )
+    assert main_mod.main([]) == 0
+    assert len(env["sent"]) == 1
+    assert env["messages"] == []
+
+
+def test_linkedin_failure_still_sends_alert(monkeypatch, env):
+    # Silencing is scoped to the two known-blocked sources only:
+    # a LinkedIn failure still raises its Telegram failure alert.
+    def bad_fetch(keyword):
+        raise RuntimeError("source down")
+
+    def ok_fetch(keyword):
+        return [_job()]
+
+    monkeypatch.setattr(
+        main_mod, "SOURCES", [("linkedin", bad_fetch), ("ok", ok_fetch)]
+    )
+    assert main_mod.main([]) == 0
+    assert any("linkedin" in text for text, _ in env["messages"])
+
+
 def test_crash_mid_send_leaves_baselines_unmoved(monkeypatch, env):
     # Review fix M5's actual property (code re-review R8, 2026-12-08):
     # a run that dies after fetching but during sending must not

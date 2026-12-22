@@ -1,0 +1,7 @@
+# Runtime dependencies (direct pins). The hashed lockfile is
+# requirements.lock — regenerate it after any change here:
+#   pip-compile --generate-hashes -o requirements.lock requirements.in
+# CI installs from requirements.lock with --require-hashes (see
+# .github/workflows/job-scanner.yml), so transitive deps cannot float.
+requests==2.34.2
+beautifulsoup4==4.15.0

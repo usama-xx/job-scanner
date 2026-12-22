@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+state.db
+wuzzuf_sitemap_snapshot.json
+*.db
+*.sqlite
+env.sh
+.env
+*.log

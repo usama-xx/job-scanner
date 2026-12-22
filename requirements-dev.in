@@ -1,0 +1,10 @@
+# Dev/test dependencies (direct pins). The hashed lockfile is
+# requirements-dev.lock — regenerate it after any change here:
+#   pip-compile --generate-hashes --allow-unsafe -o requirements-dev.lock requirements-dev.in
+# CI installs from requirements-dev.lock with --require-hashes.
+# pip-tools is here (not just on the operator's machine) so the
+# weekly security-audit workflow can run `pip-compile --check`
+# against the lockfiles from a hashed install.
+pytest==9.2.0
+pip-audit==2.10.1
+pip-tools==7.7.0
